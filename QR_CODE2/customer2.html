@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABSU Gourmet | Live Menu</title>
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Supabase CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeInUp 0.4s ease forwards;
+    }
+  </style>
+</head>
+
+<body class="bg-gray-50 text-slate-900">
+
+<div class="max-w-md mx-auto min-h-screen">
+
+  <!-- Sticky Glass Search Header -->
+  <header class="sticky top-0 z-50 backdrop-blur-lg bg-white/60 border-b border-gray-200">
+    <div class="p-4">
+      <h1 class="text-xl font-bold text-orange-600">ABSU Gourmet</h1>
+      <input 
+        id="searchInput"
+        type="text"
+        placeholder="Search food..."
+        class="mt-3 w-full px-4 py-2 rounded-xl bg-white/70 border border-gray-200 
+               focus:outline-none focus:ring-2 focus:ring-orange-600"
+      />
+    </div>
+  </header>
+
+  <!-- Menu Content -->
+  <main id="menuContainer" class="p-4 space-y-8"></main>
+
+</div>
+
+<script>
+  // ⚠️ Update these values with your own Supabase project credentials
+  // You can find them in Supabase -> Settings -> API -> Project URL / anon key
+  const SUPABASE_URL = "https://objfcxelxmdsmvxxgdir.supabase.co";
+  const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9iamZjeGVseG1kc212eHhnZGlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMzOTA5MTgsImV4cCI6MjA4ODk2NjkxOH0.fxqJ_qFDJEGjcCjioJV2zIYR9F8c59v2blg7uVy9T50";
+
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const container = document.getElementById("menuContainer");
+  const searchInput = document.getElementById("searchInput");
+
+  let menuItems = [];
+
+  // ---------- INITIAL FETCH ----------
+  async function fetchMenu() {
+    showSkeletons();
+
+    const { data, error } = await supabase
+      .from("menu_items")
+      .select("*")
+      .eq("is_available", true)
+      .order("category", { ascending: true });
+
+    if (!error) {
+      menuItems = data;
+      renderMenu();
+    }
+  }
+
+  // ---------- RENDER ----------
+  function renderMenu() {
+    const searchTerm = searchInput.value.toLowerCase();
+
+    const filtered = menuItems.filter(item =>
+      item.name.toLowerCase().includes(searchTerm)
+    );
+
+    const grouped = {};
+    filtered.forEach(item => {
+      if (!grouped[item.category]) {
+        grouped[item.category] = [];
+      }
+      grouped[item.category].push(item);
+    });
+
+    container.innerHTML = "";
+
+    Object.keys(grouped).forEach(category => {
+      const section = document.createElement("section");
+
+      section.innerHTML = `
+        <h2 class="text-lg font-bold text-slate-900 mb-3 border-l-4 border-orange-600 pl-3">
+          ${category}
+        </h2>
+        <div class="space-y-4"></div>
+      `;
+
+      const listDiv = section.querySelector("div");
+
+      grouped[category].forEach(item => {
+        const card = document.createElement("div");
+
+        card.className =
+          "bg-white rounded-2xl shadow-md overflow-hidden animate-fade-in";
+
+        card.innerHTML = `
+          <div class="relative">
+            <img 
+              src="${item.image_url || 'https://via.placeholder.com/400x250'}"
+              alt="${item.name}"
+              class="w-full h-40 object-cover transition-transform duration-300 active:scale-105"
+            />
+            <span class="absolute top-2 right-2 bg-green-600 text-white text-xs px-2 py-1 rounded-full">
+              Available
+            </span>
+          </div>
+
+          <div class="p-4">
+            <div class="flex justify-between items-center">
+              <h3 class="font-bold">${item.name}</h3>
+              <p class="font-bold text-orange-600">₦${item.price}</p>
+            </div>
+            <p class="text-sm text-gray-500 mt-1">${item.description || ''}</p>
+          </div>
+        `;
+
+        listDiv.appendChild(card);
+      });
+
+      container.appendChild(section);
+    });
+  }
+
+  // ---------- SKELETON LOADER ----------
+  function showSkeletons() {
+    container.innerHTML = "";
+    for (let i = 0; i < 3; i++) {
+      const skeleton = document.createElement("div");
+      skeleton.className = "space-y-4 animate-pulse";
+      skeleton.innerHTML = `
+        <div class="h-5 w-32 bg-gray-200 rounded"></div>
+        <div class="h-40 bg-gray-200 rounded-2xl"></div>
+        <div class="h-40 bg-gray-200 rounded-2xl"></div>
+      `;
+      container.appendChild(skeleton);
+    }
+  }
+
+  // ---------- SMART REALTIME LISTENER ----------
+  fu

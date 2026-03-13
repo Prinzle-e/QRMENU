@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Manager Pro Dashboard</title>
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Supabase CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    .fade-enter {
+      animation: fadeIn 0.3s ease-in-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-gray-100">
+
+<div id="app" class="max-w-md mx-auto min-h-screen bg-white shadow-xl">
+
+  <!-- HEADER -->
+  <header class="bg-black text-white p-4 flex justify-between items-center">
+    <h1 class="text-lg font-bold text-orange-500">Manager Pro</h1>
+    <button onclick="logout()" class="text-sm text-red-400">Logout</button>
+  </header>
+
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen" class="p-6 hidden">
+    <h2 class="text-xl font-bold mb-4">Enter Manager PIN</h2>
+    <input type="password" id="pinInput"
+      class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+      placeholder="Enter PIN"/>
+    <button onclick="verifyPin()"
+      class="mt-4 w-full bg-orange-500 text-white py-2 rounded-lg">
+      Unlock
+    </button>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashboard" class="p-4 hidden">
+
+    <!-- STATS -->
+    <div class="flex justify-between mb-4">
+      <div class="bg-green-100 text-green-700 p-3 rounded-lg w-1/2 mr-2 text-center">
+        <p class="text-xs">Active Items</p>
+        <p id="activeCount" class="text-xl font-bold">0</p>
+      </div>
+      <div class="bg-red-100 text-red-700 p-3 rounded-lg w-1/2 ml-2 text-center">
+        <p class="text-xs">Sold Out</p>
+        <p id="soldCount" class="text-xl font-bold">0</p>
+      </div>
+    </div>
+
+    <!-- SEARCH -->
+    <input type="text" id="searchInput"
+      placeholder="Search dish..."
+      class="w-full p-3 mb-4 border rounded-lg focus:ring-2 focus:ring-orange-500"/>
+
+    <!-- MENU LIST -->
+    <div id="menuList" class="space-y-3"></div>
+
+  </div>
+</div>
+
+<script>
+  // ⚠️ Update these values with your own Supabase project credentials
+  // You can find them in Supabase -> Settings -> API -> Project URL / anon key
+  const SUPABASE_URL = "https://objfcxelxmdsmvxxgdir.supabase.co";
+  const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9iamZjeGVseG1kc212eHhnZGlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMzOTA5MTgsImV4cCI6MjA4ODk2NjkxOH0.fxqJ_qFDJEGjcCjioJV2zIYR9F8c59v2blg7uVy9T50";
+
+  // Optional: change the manager PIN (default is 1234)
+  const PIN_CODE = "1234";
+
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const loginScreen = document.getElementById("loginScreen");
+  const dashboard = document.getElementById("dashboard");
+  const menuList = document.getElementById("menuList");
+
+  let menuItems = [];
+
+  // ---------- AUTH ----------
+  function verifyPin() {
+    const input = document.getElementById("pinInput").value;
+    if (input === PIN_CODE) {
+      localStorage.setItem("managerAuth", "true");
+      initDashboard();
+    } else {
+      alert("Incorrect PIN");
+    }
+  }
+
+  function logout() {
+    localStorage.removeItem("managerAuth");
+    location.reload();
+  }
+
+  function checkAuth() {
+    if (localStorage.getItem("managerAuth") === "true") {
+      initDashboard();
+    } else {
+      loginScreen.classList.remove("hidden");
+    }
+  }
+
+  // ---------- FETCH DATA ----------
+  async function fetchMenu() {
+    showSkeletons();
+    const { data } = await supabase.from("menu_items").select("*");
+    menuItems = data || [];
+    renderMenu();
+  }
+
+  // ---------- OPTIMISTIC TOGGLE ----------
+  async function toggleAvailability(id) {
+    const item = menuItems.find(i => i.id === id);
+    if (!item) return;
+
+    item.is_available = !item.is_available;
+    renderMenu();
+
+    const { error } = await supabase
+      .from("menu_items")
+      .update({ is_available: item.is_available })
+      .eq("id", id);
+
+    if (error) {
+      item.is_available = !item.is_available;
+      renderMenu();
+      alert("Update failed.");
+    }
+  }
+
+  // ---------- RENDER ----------
+  function renderMenu() {
+    const search = document.getElementById("searchInput").value.toLowerCase();
+    const filtered = menuItems.filter(item =>
+      item.name.toLowerCase().includes(search)
+    );
+
+    let active = 0;
+    let sold = 0;
+
+    menuList.innerHTML = "";
+
+    filtered.forEach(item => {
+      if (item.is_available) active++;
+      else sold++;
+
+      const card = document.createElement("div");
+      card.className =
+        "p-4 rounded-xl shadow bg-white flex items-center justify-between fade-enter transition-all " +
+        (item.is_available ? "" : "opacity-60 grayscale");
+
+      card.innerHTML = `
+        <div>
+          <h3 class="font-bold text-black">${item.name}</h3>
+          <p class="text-sm text-gray-500">₦${item.price}</p>
+        </div>
+        <button
+          onclick="toggleAvailability(${item.id})"
+          class="px-3 py-1 text-sm rounded-lg ${
+            item.is_available
+              ? "bg-green-500 text-white"
+              : "bg-red-500 text-white"
+          }">
+          ${item.is_available ? "In Stock" : "Sold Out"}
+        </button>
+      `;
+
+      menuList.appendChild(card);
+    });
+
+    document.getElementById("activeCount").textContent = active;
+    document.getElementById("soldCount").textContent = sold;
+  }
+
+  // ---------- SKELETON ----------
+  function showSkeletons() {
+    menuList.innerHTML = "";
+    for (let i = 0; i < 5; i++) {
+      const skel = document.createElement("div");
+      skel.className =
+        "h-16 bg-gray-200 rounded-lg animate-pulse";
+      menuList.appendChild(skel);
+    }
+  }
+
+  // ---------- REALTIME ----------
+  function subscribeRealtime() {
+    supabase
+      .channel("menu-updates")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "menu_items" },
+        payload => {
+          fetchMenu();
+        }
+      )
+      .subscribe();
+  }
+
+  // ---------- INIT ----------
+  function initDashboard() {
+    loginScreen.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+    fetchMenu();
+    subscribeRealtime();
+  }
+
+  document.getElementById("searchInput").addEventListener("input", renderMenu);
+
+  checkAuth();
+</script>
+
+</body>
+</html>
